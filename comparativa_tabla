@@ -1,0 +1,158 @@
+# Forzar UTF-8 en Windows
+import sys
+sys.stdout.reconfigure(encoding='utf-8')
+
+
+
+
+
+import random
+import heapq
+import time
+import statistics
+import pandas as pd
+from tabulate import tabulate
+
+# ======================================
+# Generador de grafos (MISMO PARA AMBOS)
+# ======================================
+def generar_grafo(num_nodos, max_peso=10):
+    grafo = {i: [] for i in range(num_nodos)}
+
+    for i in range(1, num_nodos):
+        j = random.randint(0, i - 1)
+        peso = random.randint(1, max_peso)
+        grafo[i].append((j, peso))
+        grafo[j].append((i, peso))
+
+    for _ in range(num_nodos):
+        u = random.randint(0, num_nodos - 1)
+        v = random.randint(0, num_nodos - 1)
+        if u != v:
+            peso = random.randint(1, max_peso)
+            grafo[u].append((v, peso))
+            grafo[v].append((u, peso))
+
+    return grafo
+
+
+# ======================================
+# Dijkstra
+# ======================================
+def dijkstra(grafo, origen):
+    distancias = {n: float("inf") for n in grafo}
+    distancias[origen] = 0
+
+    visitados = set()
+    cola = [(0, origen)]
+    nodos_explorados = 0
+
+    while cola:
+        dist, nodo = heapq.heappop(cola)
+
+        if nodo in visitados:
+            continue
+
+        visitados.add(nodo)
+        nodos_explorados += 1
+
+        for vecino, peso in grafo[nodo]:
+            nueva = dist + peso
+            if nueva < distancias[vecino]:
+                distancias[vecino] = nueva
+                heapq.heappush(cola, (nueva, vecino))
+
+    return nodos_explorados
+
+
+# ======================================
+# Duan (optimizado)
+# ======================================
+def duan(grafo, origen, factor_poda=1.5):
+    distancias = {n: float("inf") for n in grafo}
+    distancias[origen] = 0
+
+    visitados = set()
+    cola = [(0, origen)]
+    nodos_explorados = 0
+    mejor_distancia = float("inf")
+
+    while cola:
+        dist, nodo = heapq.heappop(cola)
+
+        if dist > mejor_distancia * factor_poda:
+            continue
+
+        if nodo in visitados:
+            continue
+
+        visitados.add(nodo)
+        nodos_explorados += 1
+
+        if dist < mejor_distancia:
+            mejor_distancia = dist
+
+        for vecino, peso in grafo[nodo]:
+            nueva = dist + peso
+            if nueva < distancias[vecino]:
+                distancias[vecino] = nueva
+                heapq.heappush(cola, (nueva, vecino))
+
+    return nodos_explorados
+
+
+# ======================================
+# Experimento
+# ======================================
+def ejecutar_experimento(num_nodos, repeticiones=20):
+    tiempos_dij, nodos_dij = [], []
+    tiempos_duan, nodos_duan = [], []
+
+    for _ in range(repeticiones):
+        grafo = generar_grafo(num_nodos)
+
+        ini = time.perf_counter()
+        nodos = dijkstra(grafo, 0)
+        fin = time.perf_counter()
+        tiempos_dij.append(fin - ini)
+        nodos_dij.append(nodos)
+
+        ini = time.perf_counter()
+        nodos = duan(grafo, 0)
+        fin = time.perf_counter()
+        tiempos_duan.append(fin - ini)
+        nodos_duan.append(nodos)
+
+    return (
+        statistics.mean(tiempos_dij),
+        statistics.mean(nodos_dij),
+        statistics.mean(tiempos_duan),
+        statistics.mean(nodos_duan),
+    )
+
+
+# ======================================
+# MAIN – TABLA EN CONSOLA
+# ======================================
+if __name__ == "__main__":
+    tamanios = {
+        "Pequeño (50)": 50,
+        "Mediano (300)": 300,
+        "Grande (1000)": 1000
+    }
+
+    filas = []
+
+    for nombre, n in tamanios.items():
+        t_dij, n_dij, t_duan, n_duan = ejecutar_experimento(n)
+
+        filas.append([nombre, "Dijkstra", round(t_dij, 6), int(n_dij)])
+        filas.append([nombre, "Duan", round(t_duan, 6), int(n_duan)])
+
+    df = pd.DataFrame(
+        filas,
+        columns=["Tamaño del grafo", "Algoritmo", "Tiempo promedio (s)", "Nodos explorados"]
+    )
+
+    print("\nCOMPARATIVA DE ALGORITMOS\n")
+    print(tabulate(df, headers="keys", tablefmt="grid", showindex=False))
